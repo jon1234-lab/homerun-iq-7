@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lamplighter: tonight's NHL props board</title>
-<meta name="description" content="Every NHL skater priced for anytime goals, points and shots, with fair odds, and every pick graded in public the next morning. Top 3 goal picks free daily.">
+<meta name="description" content="Every NHL skater priced for anytime goals, 2+ and 3+ goals, points and shots, with fair odds, and every pick graded in public the next morning. Top 3 goal picks free daily.">
 <meta name="theme-color" content="#F3F7FA">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -148,12 +148,12 @@ nav.links a:hover{background:var(--ice-2);color:var(--ink)}
 .boardsec{padding:44px 0 64px}
 .boardsec .intro{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px 30px}
 .boardsec .intro p{color:var(--ink-2);margin-top:12px;max-width:44em}
-.mtabs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin-top:30px}
+.mtabs{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:10px;margin-top:30px}
 .mtabs button{appearance:none;border:1px solid var(--hair);background:var(--board);border-radius:999px;min-height:58px;padding:0 14px;cursor:pointer;
   font:600 15.5px/1.1 var(--sans);color:var(--ink);position:relative;overflow:hidden}
 .mtabs button:hover{border-color:#AFC0CF}
 .mtabs button[aria-selected="true"]{background:var(--ink);color:#fff;border-color:var(--ink);box-shadow:inset 0 -5px 0 var(--kick)}
-@media (max-width:1100px){.mtabs{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:1100px){.mtabs{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:520px){.mtabs{grid-template-columns:repeat(2,minmax(0,1fr))}.mtabs button{min-height:50px;font-size:14.5px}}
 .filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:18px 0 0}
 .filters[hidden]{display:none}
@@ -451,6 +451,8 @@ footer.foot nav a:hover{color:var(--ink)}
     </div>
     <div class="mtabs" role="tablist" aria-label="Markets">
       <button role="tab" data-m="goal" aria-selected="true">Anytime goal</button>
+      <button role="tab" data-m="goal2" aria-selected="false">2+ goals</button>
+      <button role="tab" data-m="goal3" aria-selected="false">3+ goals</button>
       <button role="tab" data-m="point" aria-selected="false">1+ point</button>
       <button role="tab" data-m="sog2" aria-selected="false">2+ shots</button>
       <button role="tab" data-m="sog3" aria-selected="false">3+ shots</button>
@@ -488,7 +490,7 @@ footer.foot nav a:hover{color:var(--ink)}
       <svg width="0" height="0" style="position:absolute" aria-hidden="true"><clipPath id="tokclip" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".5"/></clipPath><clipPath id="jclip"><path d="M18.6 10.2 12 12.4 5.2 18.2 7.6 29.2 12.6 27.6V39.6H35.4V27.6L40.4 29.2 42.8 18.2 36 12.4 29.4 10.2Q24 14.8 18.6 10.2Z"/></clipPath></svg>
     </div>
     <div class="recgrid">
-      <div class="boardpanel"><h3>All three markets</h3><div class="tscroll"><table class="mkts" id="mkts"></table></div></div>
+      <div class="boardpanel"><h3>Every market</h3><div class="tscroll"><table class="mkts" id="mkts"></table></div></div>
       <div class="boardpanel"><h3>Parlays</h3><div class="tscroll"><table class="mkts" id="parlayRec"></table></div>
         <p class="note" style="padding:0 16px">Parlays multiply risk. Three 45% legs hit together about 9% of the time even when every number is right.</p></div>
     </div>
@@ -522,7 +524,7 @@ footer.foot nav a:hover{color:var(--ink)}
       <div class="boardpanel plan season">
         <span class="caps">Every slate</span>
         <div class="price"><span id="moPrice">$14.99</span><small> / month</small></div>
-        <ul><li>Every slate's full board, posted each morning</li><li>Goals, points, shots, parlays and every skater</li><li>Cancel anytime in your Whop account</li></ul>
+        <ul><li>Every slate's full board, posted each morning</li><li>Goals, 2+ and 3+ goals, points, shots, parlays and every skater</li><li>Cancel anytime in your Whop account</li></ul>
         <a class="btn btn-kick" id="moBtn" href="#">Join monthly</a>
       </div>
     </div>
@@ -569,7 +571,7 @@ const fair = p => { if (p == null || p <= 0 || p >= 1) return ""; return p >= .5
 const xg = p => (p == null || p >= 1 ? "" : (-Math.log(1 - p)).toFixed(2));
 const mins = m => { if (m == null) return ""; const t = Math.round(m * 60); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
 const ST = { me: null, picks: null, parlays: null, games: null, hist: null, rec: null, m: "goal", board: null, q: "", team: "", pos: "", page: 0, rows: [] };
-const MKT = { goal: { label: "Anytime goal", key: "p_goal" }, point: { label: "1+ point", key: "p_point" }, sog2: { label: "2+ shots", key: "p_sog2" },
+const MKT = { goal: { label: "Anytime goal", key: "p_goal" }, goal2: { label: "2+ goals", key: "p_goal2" }, goal3: { label: "3+ goals", key: "p_goal3" }, point: { label: "1+ point", key: "p_point" }, sog2: { label: "2+ shots", key: "p_sog2" },
   sog3: { label: "3+ shots", key: "p_sog3" }, sog4: { label: "4+ shots", key: "p_sog4" } };
 const PER = 15;
 const VS = { window: "3y", data: {}, sort: "pts", dir: -1, minGp: 0, sel: new Set(), compare: false, page: 0 };
@@ -673,7 +675,8 @@ function lockCard(title) {
     <div class="ctas"><a class="btn btn-kick" href="#pricing">See passes</a>${me.logged_in ? "" : `<a class="btn btn-line" href="/auth/login?next=/%23board">Sign in</a>`}</div></div></div>`;
 }
 
-const WM = { goal: "goal", point: "point", sog2: "sog", sog3: "sog", sog4: "sog" };
+const WM = { goal: "goal", goal2: "goal", goal3: "goal", point: "point", sog2: "sog", sog3: "sog", sog4: "sog" };
+const isGoal = m => m === "goal" || m === "goal2" || m === "goal3";
 function whyOf(p, mk) { const w = p && p.why; return !w ? null : (w.for ? w : w[mk]); }
 function whyList(w) {
   if (!w || !(w.for || []).length) return "";
@@ -681,7 +684,7 @@ function whyList(w) {
     ((w.against || []).length ? `<p class="watch"><b>Watch out:</b> ${esc(w.against[0])}</p>` : "");
 }
 function rowsHTML(rows, key) {
-  const head = `<thead><tr><th class="l">Player</th><th>${esc(MKT[ST.m].label)}</th><th>Fair odds</th><th>Exp. shots</th><th>${ST.m === "goal" ? "Exp. goals" : "1+ point"}</th><th>TOI</th><th>PP TOI</th><th class="l">Goalie faced</th></tr></thead>`;
+  const head = `<thead><tr><th class="l">Player</th><th>${esc(MKT[ST.m].label)}</th><th>Fair odds</th><th>Exp. shots</th><th>${isGoal(ST.m) ? "Exp. goals" : "1+ point"}</th><th>TOI</th><th>PP TOI</th><th class="l">Goalie faced</th></tr></thead>`;
   const body = rows.map(p => {
     const v = p[key], goalie = (p.opp_goalie || "").replace(/\s*\*$/, "");
     const where = p.home === undefined ? p.opp : `${p.home ? "vs" : "at"} ${p.opp}`;
@@ -692,7 +695,7 @@ function rowsHTML(rows, key) {
     return `<tr><td class="l"><div class="pl">${jic(p.team, p.j, p.name)}<div><b>${esc(p.name)}${p.gtd ? ' <span class="muted" style="font-weight:500">(game-time decision)</span>' : ""}</b><small>${esc(meta)}</small><button class="whyb" type="button" data-pid="${p.player_id}" data-name="${esc(p.name)}">Why</button></div></div></td>
       <td><div class="ch"><b>${pct(v)}</b><span class="bar"><i style="width:${Math.round((v || 0) * 100)}%"></i></span></div></td>
       <td class="fo">${fair(v)}</td><td>${p.sog_proj != null ? Number(p.sog_proj).toFixed(1) : ""}</td>
-      <td>${ST.m === "goal" ? xg(p.p_goal) : pct0(p.p_point)}</td><td>${mins(p.toi)}</td><td>${mins(p.pp_toi)}</td>
+      <td>${isGoal(ST.m) ? xg(p.p_goal) : pct0(p.p_point)}</td><td>${mins(p.toi)}</td><td>${mins(p.pp_toi)}</td>
       <td class="l">${esc(goalie)}${goalie && projected ? ' <span class="muted">(projected)</span>' : ""}</td></tr>` +
       "";
   }).join("");
@@ -745,14 +748,14 @@ async function renderBoard() {
   const show = rows.slice(ST.page * PER, ST.page * PER + PER);
   const near = [...new Set([0, ST.page - 1, ST.page, ST.page + 1, pages - 1])].filter(i => i >= 0 && i < pages).sort((a, b) => a - b);
   panel.innerHTML = (show.length ? rowsHTML(show, key) : `<div class="empty" style="padding:22px">No skaters match that filter.</div>`) +
-    `<div class="tfoot"><span class="muted">Showing ${show.length ? ST.page * PER + 1 : 0}–${ST.page * PER + show.length} of ${rows.length} skaters${ST.board.lineups_note ? ". " + esc(ST.board.lineups_note) : ""}</span>
+    `<div class="tfoot"><span class="muted">Showing ${show.length ? ST.page * PER + 1 : 0}–${ST.page * PER + show.length} of ${rows.length} skaters${ST.board.lineups_note ? ". " + esc(ST.board.lineups_note) : ""}${ST.m === "goal2" || ST.m === "goal3" ? ". Same scoring model as anytime goals, so the order matches; the price is what changes" : ""}</span>
      <div class="pager">${near.map(i => `<button data-pg="${i}" ${i === ST.page ? 'aria-current="page"' : ""}>${i + 1}</button>`).join("")}</div></div>`;
   panel.querySelectorAll("[data-pg]").forEach(b => b.onclick = () => { ST.page = +b.dataset.pg; renderBoard(); $("#board").scrollIntoView({ block: "start" }); });
 }
 document.querySelectorAll(".mtabs button").forEach(b => b.addEventListener("click", () => { ST.m = b.dataset.m; ST.page = 0; renderBoard(); }));
 $("#panel").addEventListener("click", e => {
   const b = e.target.closest(".whyb"); if (!b) return;
-  const [mk, k] = ({ goal: ["goal", 3], point: ["point", 3], sog2: ["sog", 2], sog3: ["sog", 3], sog4: ["sog", 4] })[ST.m] || ["goal", 3];
+  const [mk, k] = ({ goal: ["goal", 3], goal2: ["mgoal", 2], goal3: ["mgoal", 3], point: ["point", 3], sog2: ["sog", 2], sog3: ["sog", 3], sog4: ["sog", 4] })[ST.m] || ["goal", 3];
   openWhy(+b.dataset.pid, mk, k, b);
 });
 document.querySelector(".mtabs").addEventListener("keydown", e => {
@@ -853,7 +856,7 @@ async function openWhy(pid, mk, k, from) {
   try { d = await api(`/api/why?pid=${pid}&market=${mk}&k=${k}${ST.date ? `&date=${ST.date}` : ""}`); }
   catch (e) { body.innerHTML = `<div class="err">${esc(e.message || "The breakdown didn't load. Try again.")}</div>`; return; }
   if (d.locked) { body.innerHTML = `<h3 id="bdTitle" class="sr">Members only</h3>` + lockCard("Full breakdowns for every skater are for members"); return; }
-  const unit = { goal: "goals", point: "points", sog: "shots" }[d.market];
+  const unit = { goal: "goals", mgoal: "goals", point: "points", sog: "shots" }[d.market];
   body.innerHTML = `
     <div class="bd-head">${jic(d.team, d.j, d.name, "lg")}<div><h3 id="bdTitle">${esc(d.name)}</h3><div class="sub">${esc(d.team)} ${d.home ? "vs" : "at"} ${esc(d.opp)} · ${esc(d.label)}</div></div></div>
     <div class="bd-num"><span class="v">${pct(d.p)}</span><span class="f">${esc(d.fair)} fair</span>${d.rank ? `<span class="rk">${d.rank === 1 ? "Top" : "#" + d.rank} of ${d.of} tonight</span>` : ""}</div>
@@ -871,7 +874,7 @@ $("#sheet").addEventListener("click", e => { if (e.target.closest("[data-close]"
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#sheet").hidden) closeWhy(); });
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-bd]"); if (!b) return;
-  const mk = b.dataset.mk, m = { "Goal": ["goal", 3], "1+ point": ["point", 3], "3+ SOG": ["sog", 3], "2+ SOG": ["sog", 2] }[mk] || ["goal", 3];
+  const mk = b.dataset.mk, m = { "Goal": ["goal", 3], "2+ goals": ["mgoal", 2], "3+ goals": ["mgoal", 3], "1+ point": ["point", 3], "3+ SOG": ["sog", 3], "2+ SOG": ["sog", 2] }[mk] || ["goal", 3];
   openWhy(+b.dataset.bd, m[0], m[1], b);
 });
 
@@ -905,9 +908,10 @@ function renderRecord() {
   wrap.addEventListener("scroll", fades, { passive: true }); addEventListener("resize", fades);
   wrap.scrollLeft = wrap.scrollWidth; fades();
   lightUp(wall);
-  const rows = ["Goal", "1+ point", "3+ SOG"].map(m => {
+  const RL = { "Goal": "Anytime goal", "2+ goals": "2+ goals", "3+ goals": "3+ goals", "1+ point": "1+ point", "3+ SOG": "3+ shots" };
+  const rows = Object.keys(RL).filter(m => h.some(r => r.m === m)).map(m => {   // a market shows up once it has graded picks
     const rs = h.filter(r => r.m === m), hh = rs.filter(r => r.res === "Hit").length, ee = rs.reduce((a, r) => a + r.p, 0), diff = hh - ee;
-    return `<tr><td>${m === "Goal" ? "Anytime goal" : m === "1+ point" ? "1+ point" : "3+ shots"}</td><td>${rs.length}</td><td class="big">${hh} (${rs.length ? Math.round(100 * hh / rs.length) : 0}%)</td><td>${ee.toFixed(1)}</td><td class="${diff >= 2 ? "beat" : ""}">${diff >= 0 ? "+" : ""}${diff.toFixed(1)}</td></tr>`;
+    return `<tr><td>${RL[m]}</td><td>${rs.length}</td><td class="big">${hh} (${rs.length ? Math.round(100 * hh / rs.length) : 0}%)</td><td>${ee.toFixed(1)}</td><td class="${diff >= 2 ? "beat" : ""}">${diff >= 0 ? "+" : ""}${diff.toFixed(1)}</td></tr>`;
   }).join("");
   $("#mkts").innerHTML = `<thead><tr><th>Top 10 a night</th><th>Graded</th><th>Hit</th><th>Expected</th><th>Vs model</th></tr></thead><tbody>${rows}</tbody>`;
   const pl = ST.rec && ST.rec.parlays;

@@ -1,6 +1,6 @@
 # Lamplighter
 
-NHL player-prop picks site (anytime goals, 1+ points, 3+ shots on goal) with a Whop paywall.
+NHL player-prop picks site (anytime goals, 2+/3+ goals, 1+ points, 3+ shots on goal) with a Whop paywall.
 The picks come from the GoalIQ props model (`nhl/props/` in this repo), which publishes to Supabase every morning.
 This folder is only the website: it reads those picks and gates tonight's board behind Whop.
 

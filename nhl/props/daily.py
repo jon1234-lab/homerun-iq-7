@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NHL player-prop daily pipeline — anytime goals, 1+ points, shots on goal.
+"""NHL player-prop daily pipeline — anytime goals, 2+/3+ goals, 1+ points, shots on goal.
 
 Each run:
   1. downloads fresh MoneyPuck data (game-by-game skater logs + shot data),
@@ -37,7 +37,9 @@ KEEP = ['playerId','season','name','gameId','playerTeam','opposingTeam','home_or
 # market -> (target column, binary event used for scoring, display label)
 MARKETS = {'goal': ('g', 1, 'Anytime goal'), 'point': ('pts', 1, '1+ point'), 'sog': ('sog', 3, '3+ shots on goal')}
 # tracker / parlay leg markets -> (boxscore stat, threshold)
-LEG = {'Goal': ('goals', 1), '1+ point': ('points', 1), '2+ SOG': ('sog', 2), '3+ SOG': ('sog', 3), '4+ SOG': ('sog', 4)}
+LEG = {'Goal': ('goals', 1), '2+ goals': ('goals', 2), '3+ goals': ('goals', 3), '1+ point': ('points', 1),
+       '2+ SOG': ('sog', 2), '3+ SOG': ('sog', 3), '4+ SOG': ('sog', 4)}
+TRACKED = ('Goal', '2+ goals', '3+ goals', '1+ point', '3+ SOG')   # markets logged and graded every night
 
 def log(*a): print(time.strftime('%H:%M:%S'), *a, flush=True)
 
@@ -259,6 +261,13 @@ def p_atleast(mu, k, phi):
     n = mu / (phi - 1); p = 1 / phi
     return 1 - nbinom.cdf(k - 1, n, p)
 
+def multi_goal(p1, k):
+    """Chance of k+ goals from the anytime-goal chance. The goal model is Poisson, so its mean is -ln(1 - p).
+    Backtest (window A 2025-26 / window B last 60 days): 2+ goals predicted 1.77% vs 1.75% actual / 1.97% vs 1.95%;
+    the top 10 a night 8.2% vs 7.8% / 9.2% vs 9.2%."""
+    mu = -np.log(np.clip(1 - np.asarray(p1, dtype=float), 1e-9, None))
+    return 1 - poisson.cdf(k - 1, mu)
+
 def prob(cfg, m, d, market, k=None):
     k = k or MARKETS[market][1]; mu = lam(cfg, m, d)
     p = p_atleast(mu, k, m['phi']) if market == 'sog' else 1 - np.exp(-mu)
@@ -365,7 +374,7 @@ def daily_summary(tracker):
 
 def market_summary(tracker):
     out = []
-    for mk in ('Goal', '1+ point', '3+ SOG'):
+    for mk in TRACKED:
         g = [r for r in tracker if r['market'] == mk and r['result'] in ('Hit', 'Miss')]
         h = sum(r['result'] == 'Hit' for r in g); e = sum(r['p'] for r in g)
         out.append({'market': mk, 'graded': len(g), 'hits': h, 'expected_hits': round(e, 2),
@@ -557,6 +566,7 @@ def project(champs, models, PG, tg, gg, lg, run_date, goalies, W, days_ahead=3):
         f['rest'] = [rest(t, d) for t in f.playerTeam]
         f = f[f.n_prior >= 5].copy()
         f['p_goal'] = prob(champs['goal'], models['goal'], f, 'goal')
+        for k in (2, 3): f[f'p_goal{k}'] = multi_goal(f.p_goal.values, k)
         f['p_point'] = prob(champs['point'], models['point'], f, 'point')
         f['sog_mu'] = lam(champs['sog'], models['sog'], f)
         for k in (2, 3, 4): f[f'p_sog{k}'] = p_atleast(f.sog_mu.values, k, models['sog']['phi'])
@@ -570,6 +580,7 @@ def board(f):
     for r in f.itertuples():
         rows.append(dict(date=r.slate, player=r.name, playerId=int(r.playerId), team=r.playerTeam, pos='D' if r.position == 'D' else 'F',
                          opp=('vs ' if r.home == 1 else '@ ') + r.opposingTeam, p_goal=round(float(r.p_goal), 3),
+                         p_goal2=round(float(r.p_goal2), 4), p_goal3=round(float(r.p_goal3), 4),
                          p_point=round(float(r.p_point), 3), sog_proj=round(float(r.sog_mu), 2), p_sog2=round(float(r.p_sog2), 3),
                          p_sog3=round(float(r.p_sog3), 3), p_sog4=round(float(r.p_sog4), 3),
                          toi=round(float(r.toi_e10), 1), pp_toi=round(float(r.pp_toi_e10), 1), xg60=round(float(r.xg60_e40), 2),
@@ -579,7 +590,7 @@ def board(f):
                          gk=round(float(r.gk_fac), 3), b2b=int(r.b2b), opp_b2b=int(r.opp_b2b)))
     return rows
 
-BOARD_KEYS = ('player', 'playerId', 'team', 'pos', 'opp', 'p_goal', 'p_point', 'sog_proj', 'p_sog2', 'p_sog3', 'p_sog4',
+BOARD_KEYS = ('player', 'playerId', 'team', 'pos', 'opp', 'p_goal', 'p_goal2', 'p_goal3', 'p_point', 'sog_proj', 'p_sog2', 'p_sog3', 'p_sog4',
               'toi', 'pp_toi', 'xg60', 'finishing', 'due', 'opp_goalie',
               # the "why" behind each pick on the site: recent shots and points, opponent defense, goalie, rest
               'sog', 'pts_pg', 'opp_def', 'opp_sa', 'gk', 'b2b', 'opp_b2b')
@@ -621,6 +632,12 @@ def team_picks(rows, PG):
 def goal_view(rows, n):
     keep = ('date', 'player', 'playerId', 'team', 'opp', 'p_goal', 'toi', 'pp_toi', 'xg60', 'sog', 'finishing', 'due', 'opp_goalie')
     return [{k: r[k] for k in keep} | {'fair_odds': fair(r['p_goal'])} for r in sorted(rows, key=lambda r: -r['p_goal'])[:n]]
+
+def multigoal_view(rows, n):
+    """2+ and 3+ goals. Both come from the goal model's mean, so the order matches the anytime-goal list; the prices differ."""
+    keep = ('date', 'player', 'playerId', 'team', 'opp', 'p_goal', 'p_goal2', 'p_goal3', 'toi', 'pp_toi', 'xg60', 'sog', 'opp_goalie')
+    return [{k: r[k] for k in keep} | {'fair_odds': fair(r['p_goal']), 'fair2': fair(r['p_goal2']), 'fair3': fair(r['p_goal3'])}
+            for r in sorted(rows, key=lambda r: -r['p_goal2'])[:n]]
 
 def point_view(rows, n):
     keep = ('date', 'player', 'playerId', 'team', 'opp', 'p_point', 'pts_pg', 'toi', 'pp_toi', 'opp_goalie')
@@ -758,7 +775,7 @@ def main():
     summary['graded'] = before - sum(r['result'] == 'Pending' for r in tracker)
     yd = (date.fromisoformat(RD) - timedelta(days=1)).isoformat()
     summary['yesterday'] = {}
-    for mk in ('Goal', '1+ point', '3+ SOG'):
+    for mk in TRACKED:
         y = [r for r in tracker if r['date'] == yd and r['market'] == mk and r['result'] in ('Hit', 'Miss')]
         if y: summary['yesterday'][mk] = {'picks': len(y), 'hits': sum(r['result'] == 'Hit' for r in y),
                                           'expected': round(sum(r['p'] for r in y), 2), 'hit': [r['player'] for r in y if r['result'] == 'Hit']}
@@ -811,11 +828,13 @@ def main():
             pA['p_sog2'] = p_atleast(mu, 2, mA['phi']); pA['p_sog3'] = p_atleast(mu, 3, mA['phi'])
         else: pA[f'p_{mk}'] = prob(champs[mk], mA, teA, mk)
     teA = teA.assign(**pA)
+    teA = teA.assign(p_goal2=multi_goal(teA.p_goal.values, 2), p_goal3=multi_goal(teA.p_goal.values, 3))
     teA['band'] = pd.cut(teA.p_goal, [0, .05, .1, .15, .2, .25, .3, .35, .4, .45, 1])
     cal = [{'band': (f"{round(b.left*100)}–{round(b.right*100)}%" if b.right < 1 else f"{round(b.left*100)}%+"),
             'predicted_pct': round(100 * g.p_goal.mean(), 1), 'actual_pct': round(100 * g.y.mean(), 1), 'n': int(len(g))}
            for b, g in teA.groupby('band', observed=True)]
-    for mk, pcol, hit in (('Goal', 'p_goal', teA.g >= 1), ('1+ point', 'p_point', teA.pts >= 1), ('3+ SOG', 'p_sog3', teA.sog >= 3)):
+    for mk, pcol, hit in (('Goal', 'p_goal', teA.g >= 1), ('2+ goals', 'p_goal2', teA.g >= 2), ('3+ goals', 'p_goal3', teA.g >= 3),
+                          ('1+ point', 'p_point', teA.pts >= 1), ('3+ SOG', 'p_sog3', teA.sog >= 3)):
         rk = teA.groupby('date')[pcol].rank(ascending=False, method='first')
         for kk in (1, 3, 5, 10):
             sel = rk <= kk
@@ -829,13 +848,15 @@ def main():
     P = project(champs, models, PG, tgf, ggf, lg, RD, goalies, A.work)
     brd = fix_names(board(P[P.slate == RD]), A.work) if len(P) else []
     today, today_pts, today_sog = goal_view(brd, 25), point_view(brd, 20), sog_view(brd, 20)
+    today_mg = multigoal_view(brd, 20)
     upcoming = []
     for d in sorted(set(P.slate)) if len(P) else []:
         if d != RD: upcoming += goal_view(board(P[P.slate == d]), 15)
     versions = {mk: champs[mk]['version'] for mk in MARKETS}
     # log today's top picks per market (replace any earlier log for today — e.g. a re-run with confirmed goalies)
     tracker = [r for r in tracker if not (r['date'] == RD and r['result'] == 'Pending')]
-    for mk, view, pk, ver in (('Goal', today, 'p_goal', versions['goal']), ('1+ point', today_pts, 'p_point', versions['point']),
+    for mk, view, pk, ver in (('Goal', today, 'p_goal', versions['goal']), ('2+ goals', today_mg, 'p_goal2', versions['goal']),
+                              ('3+ goals', today_mg, 'p_goal3', versions['goal']), ('1+ point', today_pts, 'p_point', versions['point']),
                               ('3+ SOG', today_sog, 'p_sog3', versions['sog'])):
         for i, r in enumerate(view[:A.track]):
             tracker.append({'date': RD, 'market': mk, 'rank': i + 1, 'player': r['player'], 'playerId': r['playerId'], 'team': r['team'],
@@ -845,6 +866,8 @@ def main():
     summary['market_record'] = msum
     summary['today_games'] = int(P[P.slate == RD].playerTeam.nunique() // 2) if len(P) else 0
     summary['today_top'] = {'Goal': [f"{r['player']} {r['opp']} {round(r['p_goal']*100)}% ({r['fair_odds']})" for r in today[:5]],
+                            '2+ goals': [f"{r['player']} {r['opp']} {r['p_goal2']*100:.1f}% ({r['fair2']})" for r in today_mg[:5]],
+                            '3+ goals': [f"{r['player']} {r['opp']} {r['p_goal3']*100:.1f}% ({r['fair3']})" for r in today_mg[:5]],
                             '1+ point': [f"{r['player']} {r['opp']} {round(r['p_point']*100)}% ({r['fair_odds']})" for r in today_pts[:5]],
                             '3+ SOG': [f"{r['player']} {r['opp']} {round(r['p_sog3']*100)}% ({r['fair3']})" for r in today_sog[:5]]}
     summary['today_parlays'] = [f"{r['type']}: {parlay_label(r)} — {round(r['p']*100, 1)}% ({r['fair_odds']})" for r in parlays if r['date'] == RD]
@@ -858,7 +881,7 @@ def main():
                     {'key': f"{r['date']} {r['market']} {r['player']}"}
                     for r in sorted(tracker, key=lambda r: (r['date'], r['market'], -r['rank']), reverse=True)]
     outs = {
-        'today.json': today, 'today_pts.json': today_pts, 'today_sog.json': today_sog,
+        'today.json': today, 'today_pts.json': today_pts, 'today_sog.json': today_sog, 'today_mg.json': today_mg,
         'upcoming.json': [u | {'key': f"{u['date']} {u['player']}"} for u in upcoming],
         'tracker_view.json': tracker_view, 'daily.json': daily, 'msum.json': msum, 'acc.json': acc, 'cal.json': cal, 'top.json': top,
         'changelog_view.json': [c | {'key': f"{c['date']} {c['market']} {c['idea']}", 'market_label': MARKETS[c['market']][2]} for c in reversed(changelog)],
@@ -874,7 +897,7 @@ def main():
     for n, o in outs.items(): W(n, o)
     W('tracker.json', tracker); W('champion.json', champs); W('changelog.json', changelog); W('parlays.json', parlays)
     write_supabase_sql(A.out, RD, tracker, parlays, changelog, champs,
-                       {'today': today, 'today_pts': today_pts, 'today_sog': today_sog, 'team_picks': team_picks(brd, PG) if brd else [],
+                       {'today': today, 'today_pts': today_pts, 'today_sog': today_sog, 'today_mg': today_mg, 'team_picks': team_picks(brd, PG) if brd else [],
                         **board_chunks(brd),
                         'msum': msum, 'parlay_summary': psum,
                         'parlay_bt': parlay_bt, 'top': top, 'summary': {k: summary[k] for k in ('run_date', 'data_through', 'champions', 'notes')}})

@@ -164,7 +164,7 @@ def stats_row(ws, i, crit):
     ws[f'E{i}'].number_format = '0.00'; ws[f'F{i}'].number_format = '+0.00;-0.00;0.00'; ws[f'G{i}'].number_format = PCT; ws[f'H{i}'].number_format = PCT
 hdr = ['Date', 'Market', 'Graded', 'Hits', 'Expected hits', 'Hits − expected', 'Hit rate', 'Avg P(hit)', 'Pending']
 ws['A4'] = 'Record by market'; ws['A4'].font = bold
-mkts = ['Goal', '1+ point', '3+ SOG']
+mkts = ['Goal', '2+ goals', '3+ goals', '1+ point', '3+ SOG']
 table(ws, 5, hdr, [['All', m] + [None] * 7 for m in mkts], [12, 10, 9, 7, 13, 15, 10, 11, 9])
 for k, m in enumerate(mkts): stats_row(ws, 6 + k, f'{M_},B{6+k}')
 ws['A10'] = 'By night'; ws['A10'].font = bold

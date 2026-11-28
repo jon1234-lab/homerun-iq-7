@@ -1,4 +1,4 @@
-# NHL props model — anytime goals, 1+ points, shots on goal
+# NHL props model — anytime goals, 2+/3+ goals, 1+ points, shots on goal
 
 Powers the `/nhl` page of the HomerunIQ frontend. Runs once each morning (scheduled task).
 
@@ -12,4 +12,5 @@ python3 daily.py --run-date 2026-10-30 --out ./out --work ./work --goalies goali
 ```
 
 Models (Poisson regression; shots use a negative binomial): goal `v2.x`, point `p1.x`, shots `s1.x`.
+2+ and 3+ goals come from the goal model's Poisson mean (no separate model), so they rank players in the same order as anytime goals.
 Backtest 2025-26 (trained on 2024-25 only): predicted vs actual hit rates match within ~1–3 points at every probability level.

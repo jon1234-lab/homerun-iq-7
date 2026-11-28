@@ -1,7 +1,7 @@
 """Lamplighter: NHL player-prop picks with a Whop paywall.
 
 Free: tonight's top 3 anytime-goal picks, every graded pick since launch, and every past slate in full.
-Members (Whop day pass or monthly): tonight's full boards for goals, points and shots, parlays, and every skater.
+Members (Whop day pass or monthly): tonight's full boards for goals, 2+/3+ goals, points and shots, parlays, and every skater.
 Gating happens on the server: locked rows are never sent to the browser.
 
 Runs on Render (uvicorn main:app) or Vercel (zero-config FastAPI). Static files live in public/.
@@ -126,6 +126,10 @@ def me(request: Request):
 
 
 # ------------------------------------------------------------------ data
+BOARD_KEY = {"goal": "p_goal", "goal2": "p_goal2", "goal3": "p_goal3", "point": "p_point", "sog": "p_sog3"}
+PICK_MARKETS = ("Goal", "2+ goals", "3+ goals", "1+ point", "3+ SOG")   # the markets logged and graded each night
+
+
 def _gate(rows, pro, past, keep):
     """Free viewers on a current date see the first `keep` rows; the rest are only counted."""
     if pro or past:
@@ -162,8 +166,8 @@ def api_games(date: str | None = None):
 @app.get("/api/board")
 def api_board(request: Request, date: str | None = None, market: str = "goal"):
     date = _date(date)
-    if market not in ("goal", "point", "sog"):
-        raise HTTPException(400, "market must be goal, point or sog")
+    if market not in BOARD_KEY:
+        raise HTTPException(400, "market must be goal, goal2, goal3, point or sog")
     v = auth.viewer(request.cookies)
     past = is_past(date)
     if not (v["pro"] or past):   # the every-skater board is members-only on a live date
@@ -172,7 +176,7 @@ def api_board(request: Request, date: str | None = None, market: str = "goal"):
         b = B.build(date)
     except Exception:
         raise HTTPException(503, "Tonight's board is temporarily unavailable. Try again in a minute.")
-    key = {"goal": "p_goal", "point": "p_point", "sog": "p_sog3"}[market]
+    key = BOARD_KEY[market]
     rows = sorted([p for p in b["players"] if p.get(key) is not None], key=lambda p: -p[key])
     num = _jnum()
     wmap, wsl = _why_ctx(date)
@@ -192,7 +196,7 @@ def api_picks(request: Request, date: str | None = None):
     except Exception:
         raise HTTPException(503, "Picks are temporarily unavailable.")
     out, locked = {}, {}
-    for mk in ("Goal", "1+ point", "3+ SOG"):
+    for mk in PICK_MARKETS:
         rs = sorted([r for r in rows if r["market"] == mk], key=lambda r: r["rank"])
         for r in rs:
             r["p"] = float(r["p"])
@@ -261,7 +265,8 @@ def _why_ctx(date):
     return _cached(("why", date), build, 300)
 
 
-MKEY = {"Goal": "goal", "1+ point": "point", "3+ SOG": "sog", "goal": "goal", "point": "point", "sog": "sog"}
+MKEY = {"Goal": "goal", "2+ goals": "goal", "3+ goals": "goal", "1+ point": "point", "3+ SOG": "sog",
+        "goal": "goal", "point": "point", "sog": "sog"}   # market -> which "why" reasons apply (multi-goal uses the goal reasons)
 
 
 def _jnum():
@@ -306,11 +311,12 @@ def api_history():
 
 @app.get("/api/why")
 def api_why(request: Request, pid: int, market: str = "goal", k: int = 3, date: str | None = None):
-    """The full write-up for one pick. Free viewers get it for tonight's free goal picks; members for everyone."""
+    """The full write-up for one pick. Free viewers get it for tonight's free goal picks; members for everyone.
+    market=mgoal with k=2 or 3 is the 2+ / 3+ goals write-up."""
     date = _date(date)
-    if market not in ("goal", "point", "sog"):
-        raise HTTPException(400, "market must be goal, point or sog")
-    k = min(4, max(2, int(k)))
+    if market not in ("goal", "mgoal", "point", "sog"):
+        raise HTTPException(400, "market must be goal, mgoal, point or sog")
+    k = min(4, max(2, int(k))) if market != "mgoal" else min(3, max(2, int(k)))
     v = auth.viewer(request.cookies)
     if not (v["pro"] or is_past(date)):
         try:

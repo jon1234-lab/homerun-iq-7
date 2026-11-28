@@ -7,6 +7,7 @@ are removed so the board never recommends someone who isn't dressing.
 For dates the model hasn't run yet, the board falls back to the original GoalIQ estimate (goals only).
 """
 import datetime as dt
+import math
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -41,6 +42,15 @@ def fair(p):
     if p is None or p <= 0 or p >= 1:
         return None
     return round(-100 * p / (1 - p)) if p >= 0.5 else round(100 * (1 - p) / p)
+
+
+def multi_goal(p1, k):
+    """k+ goals from the anytime-goal chance, the same way the props model does it (Poisson mean = -ln(1 - p)).
+    Used when a board snapshot predates the model's p_goal2 / p_goal3 columns."""
+    if p1 is None or not 0 < p1 < 1:
+        return None
+    mu = -math.log(1 - p1)
+    return round(1 - math.exp(-mu) * sum(mu ** i / math.factorial(i) for i in range(k)), 4)
 
 
 def _lineups(teams):
@@ -152,6 +162,8 @@ def _build(date):
             "line": (c or {}).get("line"), "pp_unit": (c or {}).get("pp"), "gtd": bool((c or {}).get("gtd")),
             "opp_goalie": og, "opp_goalie_status": og_status,
             "p_goal": p_goal, "fair_goal": fair(p_goal),
+            "p_goal2": r.get("p_goal2") if r.get("p_goal2") is not None else multi_goal(p_goal, 2),
+            "p_goal3": r.get("p_goal3") if r.get("p_goal3") is not None else multi_goal(p_goal, 3),
             "p_point": p_point, "fair_point": fair(p_point),
             "p_sog2": r.get("p_sog2"), "p_sog3": p_sog3, "p_sog4": r.get("p_sog4"), "fair_sog3": fair(p_sog3),
             "sog_proj": r.get("sog_proj"), "toi": r.get("toi"), "pp_toi": r.get("pp_toi"), "xg60": r.get("xg60"),
@@ -170,7 +182,7 @@ def _build(date):
 def summarize_record(rec, snaps):
     picks, parlays = rec.get("picks") or [], rec.get("parlays") or []
     markets = []
-    for mk in ("Goal", "1+ point", "3+ SOG"):
+    for mk in ("Goal", "2+ goals", "3+ goals", "1+ point", "3+ SOG"):
         rs = [r for r in picks if r["m"] == mk]
         tiers = []
         for k in (1, 3, 5, 10):
