@@ -322,10 +322,10 @@ def build(date, pid, market, k, built, wrow, slate):
                 tag = "a hat trick" if x["g"] == 3 else (f"{x['g']} goals" if x["g"] > 3 else "2 goals")
                 with_ = f" (with {x['t']})" if x.get("t") and x["t"] != team else ""
                 return f"{tag} on {when}{with_}"
-            games = vs.get("mgl") or []
+            mgl = vs.get("mgl") or []
             lead = (f"{vs['mg']} multi-goal games against {opp}" if vs["mg"] > 1 else f"One multi-goal game against {opp}")
             hat = f", including {vs['hat']} hat trick{'s' if vs['hat'] > 1 else ''}" if vs.get("hat") else ""
-            hv.append(f"{lead}{hat}: " + "; ".join(one(x) for x in games[:4]) + ("; and more." if len(games) > 4 else "."))
+            hv.append(f"{lead}{hat}: " + "; ".join(one(x) for x in mgl[:4]) + ("; and more." if len(mgl) > 4 else "."))
         elif vs["gp"] >= 5:
             hv.append(f"No multi-goal games against {opp} in {vs['gp']} tries.")
         hv.append("That's a small sample, and in our testing history against one team didn't predict goals, so treat it as context.")
