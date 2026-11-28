@@ -28,10 +28,10 @@ def _season_floor(date, window):
     return first * 10000 + first + 1
 
 
-def _query(report, cayenne):
+def _query(report, cayenne, aggregate=True):
     rows, start = [], 0
     while True:
-        url = (f"{D.STATS}/skater/{report}?isAggregate=true&isGame=true&limit=100&start={start}"
+        url = (f"{D.STATS}/skater/{report}?isAggregate={'true' if aggregate else 'false'}&isGame=true&limit=100&start={start}"
                f"&cayenneExp={quote(cayenne)}")
         d = D._get_json(url)
         chunk = d.get("data", [])
@@ -45,9 +45,18 @@ def _team_rows(team, opp, players, floor):
     """players: {playerId: {...}} for this team. Returns merged history rows keyed by playerId."""
     ids = ",".join(str(i) for i in players)
     c = f'gameTypeId=2 and seasonId>={floor} and opponentTeamAbbrev="{opp}" and playerId in ({ids})'
-    summ, real, toi = _query("summary", c), _query("realtime", c), _query("timeonice", c)
+    with ThreadPoolExecutor(4) as ex:   # the four reports for one team, side by side
+        fs = [ex.submit(_query, "summary", c), ex.submit(_query, "realtime", c), ex.submit(_query, "timeonice", c),
+              ex.submit(_query, "summary", c + " and goals>=2", False)]   # last one: one row per game with 2+ goals
+        summ, real, toi, multi = (f.result() for f in fs)
     rb = {r["playerId"]: r for r in real}
     tb = {r["playerId"]: r for r in toi}
+    mg = {}
+    for r in multi:
+        mg.setdefault(r["playerId"], []).append({"d": r.get("gameDate"), "g": r.get("goals") or 0,
+                                                 "t": r.get("teamAbbrev"), "h": r.get("homeRoad") == "H"})
+    for v in mg.values():
+        v.sort(key=lambda x: x["d"] or "", reverse=True)
     out = {}
     for r in summ:
         pid, rr, tt = r["playerId"], rb.get(r["playerId"], {}), tb.get(r["playerId"], {})
@@ -57,7 +66,9 @@ def _team_rows(team, opp, players, floor):
                     "hit": rr.get("hits") or 0, "blk": rr.get("blockedShots") or 0,
                     "toi": round((r.get("timeOnIcePerGame") or 0) / 60, 2),
                     "pptoi": round((tt.get("ppTimeOnIcePerGame") or 0) / 60, 2),
-                    "pos": r.get("positionCode")}
+                    "pos": r.get("positionCode"),
+                    "mg": len(mg.get(pid, [])), "hat": sum(1 for x in mg.get(pid, []) if x["g"] >= 3),
+                    "mgl": mg.get(pid, [])[:8]}
     return out
 
 
@@ -95,7 +106,8 @@ def build(date, window, board_rows, games):
             rows.append({"id": pid, "name": b.get("player") or b.get("name"), "team": t, "opp": opp, "home": home,
                          "pos": pos, "p_goal": b.get("p_goal"), "p_point": b.get("p_point"), "p_sog3": b.get("p_sog3"),
                          **{k: h.get(k, 0) for k in ("gp", "g", "a", "pts", "ppp", "sog", "pim", "hit", "blk")},
-                         "toi": h.get("toi"), "pptoi": h.get("pptoi")})
+                         "toi": h.get("toi"), "pptoi": h.get("pptoi"),
+                         "mg": h.get("mg", 0), "hat": h.get("hat", 0), "mgl": h.get("mgl", [])})
     rows.sort(key=lambda r: (-(r["pts"] or 0), -(r["gp"] or 0)))
     return {"date": date, "window": window, "window_label": WINDOWS[window], "since_season": f"{str(floor)[:4]}-{str(floor)[6:]}",
             "rows": rows, "failed_teams": failed, "generated_utc": dt.datetime.now(dt.timezone.utc).isoformat()}

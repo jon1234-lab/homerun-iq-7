@@ -55,6 +55,15 @@ def _sv(x):
     return f"{x:.3f}".lstrip("0") if x is not None else ""
 
 
+def _day(iso):
+    try:
+        import datetime as _dt
+        d = _dt.date.fromisoformat(iso)
+        return f"{d.strftime('%b')} {d.day}, {d.year}"
+    except Exception:
+        return iso or ""
+
+
 def _mins(t):
     try:
         m, s = str(t).split(":")
@@ -307,6 +316,18 @@ def build(date, pid, market, k, built, wrow, slate):
 
     if vs and vs.get("gp"):
         hv = [f"Since 2010-11 against {opp}: {vs['gp']} games, {vs['g']} G, {vs['a']} A, {vs['pts']} P, {vs['sog']} shots ({vs['sog'] / vs['gp']:.1f} a game)."]
+        if vs.get("mg"):
+            def one(x):
+                when = _day(x["d"])
+                tag = "a hat trick" if x["g"] == 3 else (f"{x['g']} goals" if x["g"] > 3 else "2 goals")
+                with_ = f" (with {x['t']})" if x.get("t") and x["t"] != team else ""
+                return f"{tag} on {when}{with_}"
+            games = vs.get("mgl") or []
+            lead = (f"{vs['mg']} multi-goal games against {opp}" if vs["mg"] > 1 else f"One multi-goal game against {opp}")
+            hat = f", including {vs['hat']} hat trick{'s' if vs['hat'] > 1 else ''}" if vs.get("hat") else ""
+            hv.append(f"{lead}{hat}: " + "; ".join(one(x) for x in games[:4]) + ("; and more." if len(games) > 4 else "."))
+        elif vs["gp"] >= 5:
+            hv.append(f"No multi-goal games against {opp} in {vs['gp']} tries.")
         hv.append("That's a small sample, and in our testing history against one team didn't predict goals, so treat it as context.")
         sec.append({"title": f"History vs {opp}", "items": hv})
 

@@ -261,6 +261,27 @@ td.fo{color:var(--red);font-weight:600}
 .vtools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 16px 4px}
 .vtools select{min-height:40px;border:1px solid var(--hair);border-radius:999px;padding:0 14px;font:500 14.5px var(--sans);color:var(--ink);background:#fff}
 .vtools .sp{margin-left:auto}
+.mgwrap{padding:14px 16px 4px}
+.mghead{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.mghead h4{margin:0;font:400 24px/1.1 var(--serif);color:var(--ink)}
+.mghead .muted{font-size:13.5px}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:12px}
+.mgc{appearance:none;text-align:left;cursor:pointer;display:grid;grid-template-columns:auto 1fr auto;gap:4px 12px;align-items:center;background:#fff;border:1px solid var(--hair);border-radius:12px;padding:12px 14px;font:inherit;color:inherit}
+.mgc:hover{border-color:#B8C8DA}
+.mgc:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.mgc .nm{display:block;font-weight:600;line-height:1.2}
+.mgc .sub{display:block;font-size:12.5px;color:var(--ink-3);margin-top:2px}
+.mgc .ct{text-align:right;line-height:1}
+.mgc .ct b{display:block;font:400 34px/1 var(--serif);color:var(--red)}
+.mgc .ct small{display:block;font-size:11px;color:var(--ink-3);margin-top:3px}
+.mgc .gl{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.mgc .gl span{font-size:11.5px;line-height:1;padding:5px 7px;border-radius:999px;background:var(--ice-2);color:var(--ink-2);white-space:nowrap}
+.mgc .gl span.ht{background:#FDECEF;color:var(--red-2);font-weight:600}
+.mgmore{margin-top:10px}
+.tgl{min-height:40px;border:1px solid var(--hair);border-radius:999px;padding:0 14px;font:500 14.5px var(--sans);color:var(--ink);background:#fff;cursor:pointer}
+.tgl[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.tgl:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
 table.t th button.sort{appearance:none;border:0;background:none;padding:0;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;cursor:pointer}
 table.t th button.sort[aria-sort]{color:var(--ink)}
 table.t td.cb,table.t th.cb{width:36px;padding-right:0}
@@ -572,7 +593,7 @@ const ST = { me: null, picks: null, parlays: null, games: null, hist: null, rec:
 const MKT = { goal: { label: "Anytime goal", key: "p_goal" }, point: { label: "1+ point", key: "p_point" }, sog2: { label: "2+ shots", key: "p_sog2" },
   sog3: { label: "3+ shots", key: "p_sog3" }, sog4: { label: "4+ shots", key: "p_sog4" } };
 const PER = 15;
-const VS = { window: "3y", data: {}, sort: "pts", dir: -1, minGp: 0, sel: new Set(), compare: false, page: 0 };
+const VS = { window: "3y", data: {}, sort: "pts", dir: -1, minGp: 0, sel: new Set(), compare: false, page: 0, mgOnly: false, mgAll: false };
 const TEAM = { ANA:["#F47A38","#B9975B","#111"], BOS:["#FFB81C","#111","#111"], BUF:["#003087","#FFB81C","#fff"], CGY:["#C8102E","#F1BE48","#fff"],
   CAR:["#CE1126","#A4A9AD","#fff"], CHI:["#CF0A2C","#111","#fff"], COL:["#6F263D","#236192","#fff"], CBJ:["#002654","#CE1126","#fff"],
   DAL:["#006847","#8F8F8C","#fff"], DET:["#CE1126","#fff","#fff"], EDM:["#041E42","#FF4C00","#fff"], FLA:["#C8102E","#B9975B","#fff"],
@@ -766,7 +787,7 @@ document.querySelectorAll(".seg button").forEach(b => b.addEventListener("click"
   ST.pos = b.dataset.pos; ST.page = 0; VS.page = 0; document.querySelectorAll(".seg button").forEach(x => x.setAttribute("aria-pressed", String(x === b))); renderBoard(); }));
 $("#csv").addEventListener("click", () => {
   if (ST.m === "vsopp") {
-    const cols = ["name", "team", "opp", "pos", "p_goal", ...VCOLS.map(c => c[0])];
+    const cols = ["name", "team", "opp", "pos", "p_goal", ...VCOLS.map(c => c[0]), "hat"];
     const out = [cols.join(",")].concat((ST.vsRows || []).map(r => cols.map(c => `"${String(c === "p_goal" ? (r.p_goal != null ? (r.p_goal * 100).toFixed(1) : "") : (r[c] ?? "")).replace(/"/g, '""')}"`).join(",")));
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([out.join("\n")], { type: "text/csv" }));
     a.download = `lamplighter-${(ST.picks || {}).date || "board"}-vs-opponent.csv`; a.click(); return;
@@ -782,7 +803,30 @@ $("#csv").addEventListener("click", () => {
 
 
 /* ---------- production vs tonight's opponent (members) ---------- */
-const VCOLS = [["gp","GP"],["g","G"],["a","A"],["pts","PTS"],["ppg","P/GP"],["ppp","PPP"],["sog","SOG"],["pim","PIM"],["hit","HIT"],["blk","BLK"],["toi","TOI"],["pptoi","PP TOI"]];
+const VCOLS = [["gp","GP"],["g","G"],["mg","2+ G"],["a","A"],["pts","PTS"],["ppg","P/GP"],["ppp","PPP"],["sog","SOG"],["pim","PIM"],["hit","HIT"],["blk","BLK"],["toi","TOI"],["pptoi","PP TOI"]];
+const mgDay = iso => fmtDate(iso, { month: "short", day: "numeric", year: "numeric" });
+function mgTitle(r) {
+  return (r.mgl || []).map(x => `${x.g === 3 ? "Hat trick" : x.g + " goals"}, ${mgDay(x.d)}${x.t && x.t !== r.team ? ` (with ${x.t})` : ""}`).join("\n");
+}
+/* players with 2+ goal games against tonight's opponent, most first */
+function mgSpot(rows, d) {
+  const list = rows.filter(r => r.mg > 0).sort((a, b) => b.mg - a.mg || b.hat - a.hat || ((b.mgl[0] || {}).d || "").localeCompare((a.mgl[0] || {}).d || ""));
+  const when = d.window_label.toLowerCase();
+  if (!list.length) return `<div class="mgwrap"><div class="mghead"><h4>Multi-goal games vs tonight's opponent</h4><span class="muted">None for these skaters, ${esc(when)}.</span></div></div>`;
+  const show = VS.mgAll ? list : list.slice(0, 6);
+  const card = r => {
+    const g = (r.mgl || []).slice(0, 4).map(x => `<span class="${x.g >= 3 ? "ht" : ""}">${x.g >= 3 ? (x.g === 3 ? "Hat trick" : x.g + " G") : "2 G"} · ${esc(fmtDate(x.d, { month: "short", year: "numeric" }))}${x.t && x.t !== r.team ? ` · ${esc(x.t)}` : ""}</span>`).join("");
+    const more = (r.mgl || []).length > 4 ? `<span>+${r.mgl.length - 4} more</span>` : "";
+    return `<button class="mgc" type="button" data-bd="${r.id}" data-mk="Goal" title="${esc(mgTitle(r))}">${jic(r.team, r.j, r.name, "sm", false)}
+      <span><span class="nm">${esc(r.name)}</span><span class="sub">${esc(r.team)} ${r.home ? "vs" : "at"} ${esc(r.opp)}${r.p_goal != null ? ` · ${pct0(r.p_goal)} to score tonight` : ""}</span></span>
+      <span class="ct"><b>${r.mg}</b><small>${r.mg === 1 ? "game" : "games"}${r.hat ? `, ${r.hat} hat trick${r.hat > 1 ? "s" : ""}` : ""}</small></span>
+      <span class="gl">${g}${more}</span></button>`;
+  };
+  return `<div class="mgwrap"><div class="mghead"><h4>Multi-goal games vs tonight's opponent</h4>
+    <span class="muted">${list.length} skater${list.length === 1 ? "" : "s"} tonight ${list.length === 1 ? "has" : "have"} scored 2+ goals in a game against tonight's opponent, ${esc(when)}. Tap one for his full breakdown.</span></div>
+    <div class="mgrid">${show.map(card).join("")}</div>
+    ${list.length > 6 ? `<button class="btn btn-line btn-sm mgmore" id="mgmore" type="button">${VS.mgAll ? "Show fewer" : `Show all ${list.length}`}</button>` : ""}</div>`;
+}
 async function renderVs(panel) {
   const me = ST.me || {};
   if (!me.pro) { panel.innerHTML = lockCard("Matchup history is for members"); return; }
@@ -799,7 +843,7 @@ async function renderVs(panel) {
   const q = ST.q.trim().toLowerCase();
   let rows = d.rows.map(r => ({ ...r, ppg: r.gp ? r.pts / r.gp : 0 })).filter(r =>
     (!q || r.name.toLowerCase().includes(q)) && (!ST.team || r.team === ST.team) &&
-    (!ST.pos || (ST.pos === "D" ? r.pos === "D" : r.pos !== "D")) && (r.gp || 0) >= VS.minGp && (!VS.compare || VS.sel.has(r.id)));
+    (!ST.pos || (ST.pos === "D" ? r.pos === "D" : r.pos !== "D")) && (r.gp || 0) >= VS.minGp && (!VS.mgOnly || r.mg > 0) && (!VS.compare || VS.sel.has(r.id)));
   const k = VS.sort;
   rows.sort((a, b) => (VS.dir < 0 ? (b[k] ?? -1) - (a[k] ?? -1) : (a[k] ?? -1) - (b[k] ?? -1)) || (b.pts - a.pts));
   ST.vsRows = rows;
@@ -811,19 +855,23 @@ async function renderVs(panel) {
   const body = show.map(r => `<tr class="${VS.sel.has(r.id) ? "sel" : ""}"><td class="cb"><input type="checkbox" data-id="${r.id}" ${VS.sel.has(r.id) ? "checked" : ""} aria-label="Compare ${esc(r.name)}"></td>
     <td class="l"><div class="pl">${jic(r.team, r.j, r.name)}<div><b>${esc(r.name)}</b><small>${esc([r.pos, r.team + (r.home ? " vs " : " at ") + r.opp].filter(Boolean).join(" · "))}</small></div></div></td>
     <td>${r.p_goal != null ? pct0(r.p_goal) : ""}</td>
-    ${VCOLS.map(([c]) => `<td class="${r.gp && best[c] && (r[c] || 0) === best[c] && c !== "gp" ? "hot" : ""}">${r.gp ? fmt(c, r) : (c === "gp" ? '<span class="muted">0</span>' : "")}</td>`).join("")}</tr>`).join("");
+    ${VCOLS.map(([c]) => `<td class="${r.gp && best[c] && (r[c] || 0) === best[c] && c !== "gp" ? "hot" : ""}"${c === "mg" && r.mg ? ` title="${esc(mgTitle(r))}"` : ""}>${r.gp ? fmt(c, r) : (c === "gp" ? '<span class="muted">0</span>' : "")}</td>`).join("")}</tr>`).join("");
   panel.innerHTML = `<div class="vtools">
       <label class="sr" for="vw">Time range</label><select id="vw">${Object.entries({ season: "This season", "3y": "Last 3 seasons", since2010: "Since 2010-11" }).map(([v, l]) => `<option value="${v}" ${v === VS.window ? "selected" : ""}>${l}</option>`).join("")}</select>
       <label class="sr" for="vg">Minimum games</label><select id="vg">${[0, 1, 3, 5, 10].map(n => `<option value="${n}" ${n === VS.minGp ? "selected" : ""}>${n ? `${n}+ games vs opponent` : "Any games"}</option>`).join("")}</select>
+      <button class="tgl" id="vmg" type="button" aria-pressed="${VS.mgOnly}">Multi-goal games only</button>
       <button class="btn btn-line btn-sm" id="vcmp" ${VS.sel.size ? "" : 'aria-disabled="true"'}>${VS.compare ? "Show all" : `Compare selected (${VS.sel.size})`}</button>
       ${VS.sel.size ? `<button class="btn btn-line btn-sm" id="vclr">Clear</button>` : ""}
       <span class="muted sp">Tonight's skaters vs tonight's opponent, ${esc(d.window_label.toLowerCase())}</span></div>
+    ${mgSpot(rows, d)}
     ${show.length ? `<div class="tscroll"><table class="t"><thead><tr><th class="cb"></th><th class="l">Player</th>${th("p_goal", "Goal tonight")}${VCOLS.map(([c, l]) => th(c, l)).join("")}</tr></thead><tbody>${body}</tbody></table></div>` : `<div class="empty" style="padding:22px">No skaters match that filter.</div>`}
     <div class="tfoot"><span class="muted">Showing ${show.length ? VS.page * 25 + 1 : 0}–${VS.page * 25 + show.length} of ${rows.length} skaters. Compare up to 15.</span>
       <div class="pager">${[...new Set([0, VS.page - 1, VS.page, VS.page + 1, pages - 1])].filter(i => i >= 0 && i < pages).sort((a, b) => a - b).map(i => `<button data-vpg="${i}" ${i === VS.page ? 'aria-current="page"' : ""}>${i + 1}</button>`).join("")}</div></div>
     <p class="note" style="padding:0 18px 12px">History against one team is a small sample. In our testing it didn't predict goals beyond what the model already uses, so treat it as context next to tonight's chance. ${d.failed_teams && d.failed_teams.length ? `Couldn't load ${esc(d.failed_teams.join(", "))} right now.` : ""}</p>`;
   $("#vw").onchange = e => { VS.window = e.target.value; VS.page = 0; renderVs(panel); };
   $("#vg").onchange = e => { VS.minGp = +e.target.value; VS.page = 0; renderVs(panel); };
+  $("#vmg").onclick = () => { VS.mgOnly = !VS.mgOnly; VS.page = 0; if (VS.mgOnly && VS.sort === "pts") { VS.sort = "mg"; VS.dir = -1; } renderVs(panel); };
+  const mgm = $("#mgmore"); if (mgm) mgm.onclick = () => { VS.mgAll = !VS.mgAll; renderVs(panel); };
   const cmp = $("#vcmp"); if (cmp) cmp.onclick = () => { VS.compare = !VS.compare; VS.page = 0; renderVs(panel); };
   const clr = $("#vclr"); if (clr) clr.onclick = () => { VS.sel.clear(); VS.compare = false; renderVs(panel); };
   panel.querySelectorAll("button.sort").forEach(b => b.onclick = () => { const k2 = b.dataset.sort; if (VS.sort === k2) VS.dir = -VS.dir; else { VS.sort = k2; VS.dir = -1; } VS.page = 0; renderVs(panel); });
